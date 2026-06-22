@@ -19,8 +19,8 @@ public class UserSettingsService {
     private final UserRepository userRepository;
 
     @Transactional
-    public UserSettingsDto getSettings(String username) {
-        User user = userRepository.findByUsername(username)
+    public UserSettingsDto getSettings(String email) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         UserSettings settings = userSettingsRepository.findByUser(user)
@@ -30,8 +30,8 @@ public class UserSettingsService {
     }
 
     @Transactional
-    public UserSettingsDto updateSettings(String username, UserSettingsDto dto) {
-        User user = userRepository.findByUsername(username)
+    public UserSettingsDto updateSettings(String email, UserSettingsDto dto) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         UserSettings settings = userSettingsRepository.findByUser(user)
@@ -47,7 +47,7 @@ public class UserSettingsService {
         settings.setPushNotifications(dto.isPushNotifications());
 
         UserSettings saved = userSettingsRepository.save(settings);
-        log.info("UserSettings updated for user: {}. Theme: {}, Lang: {}", username, saved.getTheme(), saved.getLanguage());
+        log.info("UserSettings updated for user: {}. Theme: {}, Lang: {}", email, saved.getTheme(), saved.getLanguage());
         return mapToDto(saved);
     }
 

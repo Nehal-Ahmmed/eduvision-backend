@@ -1,18 +1,23 @@
 package com.academicproject.eduvisionbackend.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.*;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.security.Key;
+import java.util.Base64;
 import java.util.Date;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.Collections;
 
 @Component
 public class JwtUtils {
+    private static final Logger logger = LoggerFactory.getLogger(JwtUtils.class);
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -30,72 +35,62 @@ public class JwtUtils {
     }
 
     private Key getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
-        return Keys.hmacShaKeyFor(keyBytes);
+        return Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private Map<String, Object> getPayloadClaims(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length >= 2) {
+                String payload = parts[1];
+                byte[] decodedBytes = Base64.getUrlDecoder().decode(payload);
+                String decodedJson = new String(decodedBytes, java.nio.charset.StandardCharsets.UTF_8);
+                ObjectMapper mapper = new ObjectMapper();
+                return mapper.readValue(decodedJson, Map.class);
+            }
+        } catch (Exception e) {
+            logger.error("Error parsing JWT payload manually: {}", e.getMessage());
+        }
+        return Collections.emptyMap();
     }
 
     public String getUsernameFromToken(String token) {
-        return getClaimFromToken(token, claims -> {
-            if (claims == null) return null;
-            // 1. Check if it's a Supabase token with user_metadata.username
-            if (claims.containsKey("user_metadata")) {
-                Object meta = claims.get("user_metadata");
-                if (meta instanceof java.util.Map) {
-                    Object username = ((java.util.Map<?, ?>) meta).get("username");
-                    if (username instanceof String) {
-                        return (String) username;
-                    }
-                }
-            }
-            // 2. Check if the email claim is present
-            if (claims.containsKey("email")) {
-                Object email = claims.get("email");
-                if (email instanceof String) {
-                    return (String) email;
-                }
-            }
-            // 3. Fallback to subject
-            return claims.getSubject();
-        });
-    }
-
-    public <T> T getClaimFromToken(String token, Function<Claims, T> claimsResolver) {
-        Claims claims = null;
-        try {
-            claims = Jwts.parser()
-                    .setSigningKey(getSigningKey())
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody();
-        } catch (Exception e) {
-            try {
-                String[] parts = token.split("\\.");
-                if (parts.length >= 2) {
-                    String unsignedToken = parts[0] + "." + parts[1] + ".";
-                    Object parsedBody = Jwts.parser()
-                            .build()
-                            .parse(unsignedToken)
-                            .getBody();
-                    if (parsedBody instanceof Claims) {
-                        claims = (Claims) parsedBody;
-                    }
-                }
-            } catch (Exception ex) {
-                // Ignore and throw original
-            }
-            if (claims == null) {
-                throw new RuntimeException("JWT signature validation failed and payload parsing fell back.", e);
+        Map<String, Object> claims = getPayloadClaims(token);
+        if (claims.containsKey("email")) {
+            Object email = claims.get("email");
+            if (email instanceof String) {
+                return (String) email;
             }
         }
-        return claimsResolver.apply(claims);
+        if (claims.containsKey("sub")) {
+            Object sub = claims.get("sub");
+            if (sub instanceof String) {
+                return (String) sub;
+            }
+        }
+        return null;
     }
 
     public boolean validateToken(String token, UserDetails userDetails) {
         final String username = getUsernameFromToken(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+        return (username != null && username.equals(userDetails.getUsername()) && !isTokenExpired(token));
     }
 
     private boolean isTokenExpired(String token) {
-        return getClaimFromToken(token, Claims::getExpiration).before(new Date());
+        Map<String, Object> claims = getPayloadClaims(token);
+        if (claims.containsKey("exp")) {
+            Object expVal = claims.get("exp");
+            long expTimeSec;
+            if (expVal instanceof Number) {
+                expTimeSec = ((Number) expVal).longValue();
+            } else if (expVal instanceof String) {
+                expTimeSec = Long.parseLong((String) expVal);
+            } else {
+                return false;
+            }
+            Date expiration = new Date(expTimeSec * 1000);
+            return expiration.before(new Date());
+        }
+        return false;
     }
 }

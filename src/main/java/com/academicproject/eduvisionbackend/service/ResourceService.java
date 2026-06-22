@@ -41,7 +41,6 @@ public class ResourceService {
     // =========================================
     // Get Current Logged In User
     // =========================================
-
     private User getCurrentUser() {
 
         UserDetails userDetails = (UserDetails) SecurityContextHolder
@@ -50,14 +49,13 @@ public class ResourceService {
                 .getPrincipal();
 
         return userRepository
-                .findByUsername(userDetails.getUsername())
+                .findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new RuntimeException("User not found"));
     }
 
     // =========================================
     // Upload PDF/File/Image/Video
     // =========================================
-
     public ResourceResponseDto uploadFile(
             String title,
             String description,
@@ -93,7 +91,6 @@ public class ResourceService {
     // =========================================
     // Add YouTube / External Link
     // =========================================
-
     public ResourceResponseDto addLink(
             String title,
             String description,
@@ -119,7 +116,6 @@ public class ResourceService {
     // =========================================
     // Get Resources By Note
     // =========================================
-
     public List<ResourceResponseDto> getResourcesByNote(Long noteId) {
 
         Note note = noteRepository.findById(noteId)
@@ -134,7 +130,6 @@ public class ResourceService {
     // =========================================
     // Delete Resource
     // =========================================
-
     public void deleteResource(Long resourceId) {
 
         Resource resource = resourceRepository.findById(resourceId)
@@ -142,8 +137,7 @@ public class ResourceService {
 
         // Delete uploaded local file
         if (resource.getType() != Resource.ResourceType.YOUTUBE
-                &&
-                resource.getType() != Resource.ResourceType.LINK) {
+                && resource.getType() != Resource.ResourceType.LINK) {
 
             try {
 
@@ -163,7 +157,6 @@ public class ResourceService {
     // =========================================
     // DTO Mapper
     // =========================================
-
     ResourceResponseDto mapToDto(Resource resource) {
 
         return ResourceResponseDto.builder()

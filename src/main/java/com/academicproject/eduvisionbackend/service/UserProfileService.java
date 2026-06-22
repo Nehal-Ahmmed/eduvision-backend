@@ -8,7 +8,6 @@ import com.academicproject.eduvisionbackend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -27,14 +26,13 @@ public class UserProfileService {
 
     private final UserProfileRepository userProfileRepository;
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
 
     @Value("${upload.path:uploads/}")
     private String uploadPath;
 
     @Transactional
-    public ProfileDto getProfile(String username) {
-        User user = userRepository.findByUsername(username)
+    public ProfileDto getProfile(String email) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
         UserProfile profile = userProfileRepository.findByUser(user)
@@ -44,8 +42,8 @@ public class UserProfileService {
     }
 
     @Transactional
-    public ProfileDto updateProfile(String username, ProfileDto profileDto) {
-        User user = userRepository.findByUsername(username)
+    public ProfileDto updateProfile(String email, ProfileDto profileDto) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
         UserProfile profile = userProfileRepository.findByUser(user)
@@ -71,7 +69,7 @@ public class UserProfileService {
         profile.setFacebookUrl(profileDto.getFacebookUrl());
         profile.setTranscriptPdfUrl(profileDto.getTranscriptPdfUrl());
         
-        log.info("ED_PROFILE: [UserProfileService] - Updating profile for user: {}. New Image URL: {}", username, profileDto.getProfileImageUrl());
+        log.info("ED_PROFILE: [UserProfileService] - Updating profile for user: {}. New Image URL: {}", email, profileDto.getProfileImageUrl());
         
         // We do not map the nested collections here, we will have separate endpoints for them
         // or we can map them if we want to replace the whole profile at once.
@@ -84,13 +82,13 @@ public class UserProfileService {
     }
 
     @Transactional
-    public String uploadProfileImage(String username, MultipartFile file) {
+    public String uploadProfileImage(String email, MultipartFile file) {
         if (file.isEmpty()) {
             throw new RuntimeException("Failed to store empty file.");
         }
 
         try {
-            User user = userRepository.findByUsername(username)
+            User user = userRepository.findByEmail(email)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             UserProfile profile = userProfileRepository.findByUser(user)
                     .orElseGet(() -> createEmptyProfile(user));
@@ -109,21 +107,21 @@ public class UserProfileService {
             profile.setProfileImageUrl(fileUrl);
             userProfileRepository.save(profile);
 
-            log.info("ED_PROFILE: [UserProfileService] - Uploaded image for user: {}. URL: {}", username, fileUrl);
+            log.info("ED_PROFILE: [UserProfileService] - Uploaded image for user: {}. URL: {}", email, fileUrl);
             return fileUrl;
         } catch (IOException e) {
-            log.error("ED_PROFILE: [UserProfileService] - Failed to store file for user: {}", username, e);
+            log.error("ED_PROFILE: [UserProfileService] - Failed to store file for user: {}", email, e);
             throw new RuntimeException("Failed to store file.", e);
         }
     }
 
     @Transactional
-    public String uploadTranscriptPdf(String username, MultipartFile file) {
+    public String uploadTranscriptPdf(String email, MultipartFile file) {
         if (file.isEmpty()) {
             throw new RuntimeException("Failed to store empty file.");
         }
         try {
-            User user = userRepository.findByUsername(username)
+            User user = userRepository.findByEmail(email)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             UserProfile profile = userProfileRepository.findByUser(user)
                     .orElseGet(() -> createEmptyProfile(user));
@@ -142,10 +140,10 @@ public class UserProfileService {
             profile.setTranscriptPdfUrl(fileUrl);
             userProfileRepository.save(profile);
 
-            log.info("ED_PROFILE: [UserProfileService] - Uploaded transcript PDF for user: {}. URL: {}", username, fileUrl);
+            log.info("ED_PROFILE: [UserProfileService] - Uploaded transcript PDF for user: {}. URL: {}", email, fileUrl);
             return fileUrl;
         } catch (IOException e) {
-            log.error("ED_PROFILE: [UserProfileService] - Failed to store transcript PDF for user: {}", username, e);
+            log.error("ED_PROFILE: [UserProfileService] - Failed to store transcript PDF for user: {}", email, e);
             throw new RuntimeException("Failed to store file.", e);
         }
     }
@@ -272,16 +270,5 @@ public class UserProfileService {
                 .build();
     }
 
-    @Transactional
-    public void changePassword(String username, String currentPassword, String newPassword) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-        
-        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
-            throw new RuntimeException("Incorrect current password");
-        }
-        
-        user.setPassword(passwordEncoder.encode(newPassword));
-        userRepository.save(user);
-    }
+
 }

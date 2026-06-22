@@ -28,39 +28,49 @@ public class UserProfileController {
     private final UserProfileService userProfileService;
 
     @GetMapping
-    public ResponseEntity<ProfileDto> getProfile(Authentication authentication) {
-        String username = authentication.getName();
-        return ResponseEntity.ok(userProfileService.getProfile(username));
+    public ResponseEntity<?> getProfile(Authentication authentication) {
+        try {
+            String email = authentication.getName();
+            return ResponseEntity.ok(userProfileService.getProfile(email));
+        } catch (Exception e) {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                java.io.PrintWriter pw = new java.io.PrintWriter(sw);
+                e.printStackTrace(pw);
+                java.nio.file.Files.writeString(
+                    java.nio.file.Paths.get("error.log"),
+                    sw.toString()
+                );
+            } catch (Exception ex) {
+                // Ignore
+            }
+            throw e;
+        }
     }
 
     @PutMapping
     public ResponseEntity<ProfileDto> updateProfile(Authentication authentication, @RequestBody ProfileDto profileDto) {
-        String username = authentication.getName();
-        return ResponseEntity.ok(userProfileService.updateProfile(username, profileDto));
+        String email = authentication.getName();
+        return ResponseEntity.ok(userProfileService.updateProfile(email, profileDto));
     }
 
     @PostMapping("/change-password")
     public ResponseEntity<Map<String, String>> changePassword(Authentication authentication, @RequestBody Map<String, String> request) {
-        String username = authentication.getName();
-        String currentPassword = request.get("currentPassword");
-        String newPassword = request.get("newPassword");
-        
-        userProfileService.changePassword(username, currentPassword, newPassword);
-        
-        return ResponseEntity.ok(Collections.singletonMap("message", "Password changed successfully"));
+        return ResponseEntity.badRequest().body(Collections.singletonMap("message", 
+                "Password updates are managed directly through Supabase Auth. Please use the reset password functionality in the UI."));
     }
 
     @PostMapping("/upload-image")
     public ResponseEntity<Map<String, String>> uploadProfileImage(Authentication authentication, @RequestParam("file") MultipartFile file) {
-        String username = authentication.getName();
-        String fileUrl = userProfileService.uploadProfileImage(username, file);
+        String email = authentication.getName();
+        String fileUrl = userProfileService.uploadProfileImage(email, file);
         return ResponseEntity.ok(Collections.singletonMap("fileUrl", fileUrl));
     }
 
     @PostMapping("/upload-transcript")
     public ResponseEntity<Map<String, String>> uploadTranscriptPdf(Authentication authentication, @RequestParam("file") MultipartFile file) {
-        String username = authentication.getName();
-        String fileUrl = userProfileService.uploadTranscriptPdf(username, file);
+        String email = authentication.getName();
+        String fileUrl = userProfileService.uploadTranscriptPdf(email, file);
         return ResponseEntity.ok(Collections.singletonMap("fileUrl", fileUrl));
     }
 

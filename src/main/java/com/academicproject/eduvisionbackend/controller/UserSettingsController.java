@@ -16,13 +16,13 @@ public class UserSettingsController {
 
     @GetMapping
     public ResponseEntity<UserSettingsDto> getSettings(Authentication authentication) {
-        String username = authentication.getName();
-        return ResponseEntity.ok(userSettingsService.getSettings(username));
+        String email = authentication.getName();
+        return ResponseEntity.ok(userSettingsService.getSettings(email));
     }
 
     @PutMapping
     public ResponseEntity<UserSettingsDto> updateSettings(Authentication authentication, @RequestBody UserSettingsDto dto) {
-        String username = authentication.getName();
-        return ResponseEntity.ok(userSettingsService.updateSettings(username, dto));
+        String email = authentication.getName();
+        return ResponseEntity.ok(userSettingsService.updateSettings(email, dto));
     }
 }

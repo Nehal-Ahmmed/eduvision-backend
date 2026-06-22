@@ -65,7 +65,7 @@ public class BookService {
                 .getPrincipal();
 
         return userRepository
-                .findByUsername(userDetails.getUsername())
+                .findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new RuntimeException("User not found"));
     }
 
