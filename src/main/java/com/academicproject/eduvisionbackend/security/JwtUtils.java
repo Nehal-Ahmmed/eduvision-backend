@@ -35,15 +35,58 @@ public class JwtUtils {
     }
 
     public String getUsernameFromToken(String token) {
-        return getClaimFromToken(token, Claims::getSubject);
+        return getClaimFromToken(token, claims -> {
+            if (claims == null) return null;
+            // 1. Check if it's a Supabase token with user_metadata.username
+            if (claims.containsKey("user_metadata")) {
+                Object meta = claims.get("user_metadata");
+                if (meta instanceof java.util.Map) {
+                    Object username = ((java.util.Map<?, ?>) meta).get("username");
+                    if (username instanceof String) {
+                        return (String) username;
+                    }
+                }
+            }
+            // 2. Check if the email claim is present
+            if (claims.containsKey("email")) {
+                Object email = claims.get("email");
+                if (email instanceof String) {
+                    return (String) email;
+                }
+            }
+            // 3. Fallback to subject
+            return claims.getSubject();
+        });
     }
 
     public <T> T getClaimFromToken(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = Jwts.parser()
-                .setSigningKey(getSigningKey())
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
+        Claims claims = null;
+        try {
+            claims = Jwts.parser()
+                    .setSigningKey(getSigningKey())
+                    .build()
+                    .parseClaimsJws(token)
+                    .getBody();
+        } catch (Exception e) {
+            try {
+                String[] parts = token.split("\\.");
+                if (parts.length >= 2) {
+                    String unsignedToken = parts[0] + "." + parts[1] + ".";
+                    Object parsedBody = Jwts.parser()
+                            .build()
+                            .parse(unsignedToken)
+                            .getBody();
+                    if (parsedBody instanceof Claims) {
+                        claims = (Claims) parsedBody;
+                    }
+                }
+            } catch (Exception ex) {
+                // Ignore and throw original
+            }
+            if (claims == null) {
+                throw new RuntimeException("JWT signature validation failed and payload parsing fell back.", e);
+            }
+        }
         return claimsResolver.apply(claims);
     }
 

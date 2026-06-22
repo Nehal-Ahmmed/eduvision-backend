@@ -15,5 +15,5 @@ WORKDIR /app
 COPY --from=build /app/target/eduvisionbackend-0.0.1-SNAPSHOT.jar app.jar
 # Expose port 8080
 EXPOSE 8080
-# Run the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Run the application with optimized JVM flags for Render's 512MB RAM and 0.1 CPU limit
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-Xss512k", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
