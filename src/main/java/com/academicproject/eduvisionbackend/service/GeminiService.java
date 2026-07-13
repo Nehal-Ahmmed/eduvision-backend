@@ -3,6 +3,7 @@ package com.academicproject.eduvisionbackend.service;
 import com.academicproject.eduvisionbackend.dto.AiResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -14,10 +15,10 @@ import java.util.Map;
 @Service
 public class GeminiService {
 
-    @Value("${gemini.api.key}")
+    @Value("${eduvision.gemini.api-key}")
     private String apiKey;
 
-    private final String API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+    private final String API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=";
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -28,22 +29,22 @@ public class GeminiService {
         String styleInstruction = buildStyleInstruction(style);
         String formatInstruction = buildFormatInstruction(format);
         String languageInstruction = (language != null && !language.isEmpty() && !language.equalsIgnoreCase("English"))
-            ? "The response must be written entirely in " + language + ". " 
-            : "";
+                ? "The response must be written entirely in " + language + ". "
+                : "";
 
-        String systemPrompt = "You are an AI academic assistant for university engineering and science students. " +
-                styleInstruction + "\n" + formatInstruction + "\n" + languageInstruction +
-                "\nRespond ONLY with a valid JSON object matching exactly this structure:\n" +
-                "{\n" +
-                "  \"topic\": \"Brief title of the topic\",\n" +
-                "  \"content\": \"Comprehensive main content explanation (use clear markdown for bullets/formatting if needed)...\",\n" +
-                "  \"academicDefinition\": \"Formal, precise scholarly definition of the term...\",\n" +
-                "  \"simpleDefinition\": \"Simplified version of definition with everyday analogy...\",\n" +
-                "  \"examStandardDescription\": \"Exam-focused summary, common exam questions, or points to remember...\",\n" +
-                "  \"tableData\": [[\"Header1\", \"Header2\"], [\"Row1Val1\", \"Row1Val2\"]], // Optional: 2D array representing a comparison or criteria table. Required if format is Difference Table. Provide headers first, then rows. Return empty array [] if not applicable.\n" +
-                "  \"flowchartSteps\": [\"Step 1: Description\", \"Step 2: Description\"] // Optional: 1D array representing sequential stages in order. Required if format is Working Principle. Return empty array [] if not applicable.\n" +
-                "}\n" +
-                "Respond ONLY with raw JSON. Do not wrap it in ```json blocks or include other text.";
+        String systemPrompt = "You are an AI academic assistant for university engineering and science students. "
+                + styleInstruction + "\n" + formatInstruction + "\n" + languageInstruction
+                + "\nRespond ONLY with a valid JSON object matching exactly this structure:\n"
+                + "{\n"
+                + "  \"topic\": \"Brief title of the topic\",\n"
+                + "  \"content\": \"Comprehensive main content explanation (use clear markdown for bullets/formatting if needed)...\",\n"
+                + "  \"academicDefinition\": \"Formal, precise scholarly definition of the term...\",\n"
+                + "  \"simpleDefinition\": \"Simplified version of definition with everyday analogy...\",\n"
+                + "  \"examStandardDescription\": \"Exam-focused summary, common exam questions, or points to remember...\",\n"
+                + "  \"tableData\": [[\"Header1\", \"Header2\"], [\"Row1Val1\", \"Row1Val2\"]], // Optional: 2D array representing a comparison or criteria table. Required if format is Difference Table. Provide headers first, then rows. Return empty array [] if not applicable.\n"
+                + "  \"flowchartSteps\": [\"Step 1: Description\", \"Step 2: Description\"] // Optional: 1D array representing sequential stages in order. Required if format is Working Principle. Return empty array [] if not applicable.\n"
+                + "}\n"
+                + "Respond ONLY with raw JSON. Do not wrap it in ```json blocks or include other text.";
 
         Map<String, Object> requestBody = new HashMap<>();
         Map<String, Object> content = new HashMap<>();
@@ -100,7 +101,21 @@ public class GeminiService {
                         .build();
             }
         } catch (Exception e) {
-            System.err.println("Error calling Gemini API: " + e.getMessage());
+            System.err.println("\n=================== GEMINI API CALL ERROR ===================");
+            System.err.println("EXCEPTION CLASS: " + e.getClass().getName());
+            System.err.println("ERROR MESSAGE: " + e.getMessage());
+            if (e instanceof org.springframework.web.client.RestClientResponseException) {
+                String responseBody = ((org.springframework.web.client.RestClientResponseException) e).getResponseBodyAsString();
+                System.err.println("HTTP RESPONSE STATUS: " + ((org.springframework.web.client.RestClientResponseException) e).getStatusCode());
+                System.err.println("HTTP RESPONSE BODY: " + responseBody);
+            }
+            System.err.println("------------------- Filtered Stack Trace -------------------");
+            for (StackTraceElement element : e.getStackTrace()) {
+                if (element.getClassName().contains("com.academicproject")) {
+                    System.err.println("    at " + element.toString());
+                }
+            }
+            System.err.println("=============================================================\n");
             String errorMsg = e.getMessage();
             if (errorMsg != null && errorMsg.contains("401")) {
                 return AiResponse.builder()
@@ -115,13 +130,15 @@ public class GeminiService {
             }
             return AiResponse.builder()
                     .topic(prompt)
-                    .content("Sorry, I encountered an error. Please try again in a moment.")
+                    .content("Sorry, I encountered an error: " + e.getMessage())
                     .build();
         }
     }
 
     private String buildStyleInstruction(String style) {
-        if (style == null || style.isEmpty()) style = "Academic";
+        if (style == null || style.isEmpty()) {
+            style = "Academic";
+        }
 
         return switch (style.toLowerCase()) {
             case "short answer" ->
@@ -146,7 +163,9 @@ public class GeminiService {
     }
 
     private String buildFormatInstruction(String format) {
-        if (format == null || format.isEmpty()) return "";
+        if (format == null || format.isEmpty()) {
+            return "";
+        }
         return switch (format.toLowerCase()) {
             case "difference table" ->
                 "Focus on comparative details. You MUST generate comparing attributes/criteria inside the \"tableData\" field as a 2D JSON array. The first sub-array should contain column headers (e.g. [\"Metric/Feature\", \"Option A\", \"Option B\"]), and subsequent sub-arrays represent comparative rows.";
@@ -154,7 +173,8 @@ public class GeminiService {
                 "Focus on mechanics, stages, and execution process. You MUST generate sequential steps of operation inside the \"flowchartSteps\" field as a 1D JSON array of strings in chronological order (e.g. [\"Step 1: Initialization\", \"Step 2: Processing\", \"Step 3: Termination\"]).";
             case "definition" ->
                 "Focus on precise definition and core scope. Ensure \"academicDefinition\" and \"simpleDefinition\" are highly descriptive and highlight edge cases.";
-            default -> "";
+            default ->
+                "";
         };
     }
 }
