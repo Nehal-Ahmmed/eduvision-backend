@@ -103,7 +103,7 @@ public class GeminiService {
         } catch (Exception e) {
             System.err.println("\n=================== GEMINI API CALL ERROR ===================");
             System.err.println("EXCEPTION CLASS: " + e.getClass().getName());
-            System.err.println("ERROR MESSAGE: " + e.getMessage());
+            System.err.println("ERROR MESSAGE: " + sanitize(e.getMessage()));
             if (e instanceof org.springframework.web.client.RestClientResponseException) {
                 String responseBody = ((org.springframework.web.client.RestClientResponseException) e).getResponseBodyAsString();
                 System.err.println("HTTP RESPONSE STATUS: " + ((org.springframework.web.client.RestClientResponseException) e).getStatusCode());
@@ -116,7 +116,7 @@ public class GeminiService {
                 }
             }
             System.err.println("=============================================================\n");
-            String errorMsg = e.getMessage();
+            String errorMsg = sanitize(e.getMessage());
             if (errorMsg != null && errorMsg.contains("401")) {
                 return AiResponse.builder()
                         .topic("API Error")
@@ -176,5 +176,24 @@ public class GeminiService {
             default ->
                 "";
         };
+    }
+
+    /**
+     * Redacts the Gemini API key from any string before it is logged or returned to a client.
+     * Spring's RestTemplate embeds the full request URL (which contains "?key=<apiKey>") in the
+     * message of network-level exceptions such as ResourceAccessException, so error text must be
+     * sanitized to avoid leaking the key into server logs or HTTP responses.
+     */
+    private String sanitize(String message) {
+        if (message == null) {
+            return null;
+        }
+        String cleaned = message;
+        if (apiKey != null && !apiKey.isEmpty()) {
+            cleaned = cleaned.replace(apiKey, "***REDACTED***");
+        }
+        // Fallback: strip any leftover "key=..." query parameter regardless of the value.
+        cleaned = cleaned.replaceAll("(?i)key=[^&\\s\"']+", "key=***REDACTED***");
+        return cleaned;
     }
 }
